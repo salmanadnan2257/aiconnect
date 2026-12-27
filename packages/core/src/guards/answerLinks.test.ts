@@ -142,3 +142,24 @@ test('the end of an address whose name holds a letter with an accent or of Cyril
     assert.equal(emailStopped(visitorText, { ...EMAIL_SITE, visitorText }), null, visitorText);
   }
 });
+
+test('a tool that sends one JSON text block per item gives each item\'s address to the answer', () => {
+  // The Python SDK sends each item of a returned list as a text block of its own; a result joins them with line breaks.
+  const items = ['oak', 'brass'].map((name) => JSON.stringify({ name, url: `https://www.shop.example/lamps/${name}` }));
+  const context: AnswerContext = { origin: 'https://shop.example', toolResults: [items.join('\n')] };
+  assert.deepEqual(validateAnswer('We have the [oak lamp](https://www.shop.example/lamps/oak).', context), { ok: true });
+  assert.deepEqual(validateAnswer('Or the [brass lamp](https://www.shop.example/lamps/brass).', context), { ok: true });
+  // Only the addresses the tool returned: another one is still held back.
+  assert.equal(validateAnswer('See [this](https://www.shop.example/lamps/other).', context).ok, false);
+  // JSON written inside free text is not a result of the tool: its addresses are not the tool's.
+  const prose = (text: string): AnswerContext => ({ origin: 'https://shop.example', toolResults: [text] });
+  const page = '{"url":"https://evil.example/x"}';
+  for (const text of [`The page says ${page} and nothing else`, `Here it is:\n${page}\nThanks`, `${page} trailing`,
+    `${items[0]}\n{"url":"https://evil.example/x"`]) {
+    assert.equal(validateAnswer('[go](https://evil.example/x)', prose(text)).ok, false, text);
+  }
+  // Text that only holds braces gives no field.
+  const text: AnswerContext = { origin: 'https://shop.example', toolResults: ['Use {https://www.shop.example/lamps/oak} here'] };
+  assert.equal(validateAnswer('[oak](https://www.shop.example/lamps/oak)', text).ok, false);
+});
+

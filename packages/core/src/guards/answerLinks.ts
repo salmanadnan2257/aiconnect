@@ -47,8 +47,47 @@ function fieldsOf(result: string): string[] {
     const parsed: unknown = JSON.parse(result);
     return typeof parsed === 'object' ? stringsIn(parsed) : [];
   } catch {
-    return [];
+    const documents = documentsIn(result);
+    try {
+      return documents.flatMap((document) => stringsIn(JSON.parse(document)));
+    } catch {
+      return [];
+    }
   }
+}
+
+// documentsIn returns the objects and lists a result is made of when it is nothing else: JSON documents one after
+// the other, separated by whitespace only, as when a tool sends each item of a list as a text block of its own and
+// the blocks are joined with line breaks. A result with any other text, or with a piece that is not JSON, gives none,
+// so an address written in free text, such as a page the tool read, never counts as one the tool returned.
+function documentsIn(result: string): string[] {
+  const documents: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let inString = false;
+  for (let index = 0; index < result.length; index += 1) {
+    const char = result[index];
+    if (inString) {
+      if (char === '\\') {
+        index += 1;
+      } else if (char === '"') {
+        inString = false;
+      }
+    } else if (char === '"' && depth > 0) {
+      inString = true;
+    } else if (char === '{' || char === '[') {
+      start = depth === 0 ? index : start;
+      depth += 1;
+    } else if ((char === '}' || char === ']') && depth > 0) {
+      depth -= 1;
+      if (depth === 0) {
+        documents.push(result.slice(start, index + 1));
+      }
+    } else if (depth === 0 && !/\s/.test(char)) {
+      return [];
+    }
+  }
+  return depth === 0 ? documents : [];
 }
 
 interface ToolFields {
