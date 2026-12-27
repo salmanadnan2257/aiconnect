@@ -107,7 +107,8 @@ function acceptedType(mediaType: string, accept: string[] | undefined): boolean 
   const essence = mediaTypeEssence(mediaType);
   return accept.some((entry) => {
     const type = mediaTypeEssence(entry);
-    return type.endsWith('/*') ? essence.startsWith(type.slice(0, -1)) : type === essence;
+    // "*/*" takes every type, as in a file picker's accept attribute.
+    return type === '*/*' || (type.endsWith('/*') ? essence.startsWith(type.slice(0, -1)) : type === essence);
   });
 }
 

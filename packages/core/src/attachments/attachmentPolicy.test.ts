@@ -94,3 +94,14 @@ test('is off without a policy or with both kinds off', () => {
   assert.equal(attachmentsOn({}), true);
   assert.equal(attachmentsOn({ images: false, files: false }), false);
 });
+
+test('a site that accepts */* takes every type that has a kind, as a file picker does', () => {
+  const accept = ['*/*'];
+  assert.equal(acceptsType('image/png', { accept }), true);
+  assert.equal(acceptsType('application/pdf', { accept }), true);
+  assert.deepEqual(checkAttachment({ name: 'a.png', type: 'image/png', size: 10 }, { accept }, 0),
+    { ok: true, kind: 'image', mediaType: 'image/png' });
+  // The kind checks still apply: a type with no kind, and a kind turned off, stay refused.
+  assert.equal(acceptsType('application/zip', { accept }), false);
+  assert.equal(acceptsType('image/png', { accept, images: false }), false);
+});
