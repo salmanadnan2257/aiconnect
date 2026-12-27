@@ -38,7 +38,10 @@ export type InlineRun =
 const SCRIPT_MARKS = '\u1362\u1363\u1364\u1365\u1366\u1367'
   + '\u060c\u061b\u061f\u06d4'
   + '\u0964\u0965'
-  + '\u3001\u3002\uff0c\uff1b\uff01\uff1f';
+  + '\u3001\u3002\uff0c\uff1b\uff01\uff1f'
+  // The brackets and quotes of Chinese and Japanese, written with no space around them: full-width parentheses,
+  // 《》, 「」, 『』, 【】, 〔〕, 〈〉 and the curly quotes.
+  + '\uff08\uff09\u300a\u300b\u300c\u300d\u300e\u300f\u3010\u3011\u3014\u3015\u3008\u3009\u201c\u201d\u2018\u2019';
 const CLOSING_MARKS = `.,;:!?\u1361\uff1a${SCRIPT_MARKS}`;
 const ADDRESS_PAIR = String.raw`\([^\s()\]>"'\x60*]*\)`;
 const ADDRESS_RUN = String.raw`[^\s()\]>"'\x60*${SCRIPT_MARKS}]*`;
