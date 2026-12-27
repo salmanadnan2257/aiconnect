@@ -11,6 +11,7 @@
 import { readFile } from 'node:fs/promises';
 import { longNumbers } from './longNumbers.mjs';
 import { createMcpClient } from './mcpClient.mjs';
+import { outcomeOf } from './outcomeOf.mjs';
 
 const TOOL_NAME = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
 const URL_LIKE = /(?:url|uri|link|href|endpoint|webhook|callback)s?$/i;
@@ -74,17 +75,6 @@ function smallestArguments(tool) {
     }
   }
   return args;
-}
-
-function outcomeOf(answer) {
-  if (answer.status >= 500 || (answer.error && !answer.isError)) {
-    return 'failure';
-  }
-  if (answer.isError) {
-    return 'error';
-  }
-  const trimmed = answer.text.trim();
-  return trimmed === '[]' || trimmed === '{}' || trimmed === '' ? 'empty' : 'results';
 }
 
 async function runCall(client, call) {
