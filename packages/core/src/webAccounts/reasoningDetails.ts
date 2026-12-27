@@ -50,35 +50,70 @@ export function addReasoning(blocks: ReasoningDetail[], pieces: unknown): void {
 const KEPT_ANSWERS = 256;
 
 const keyOf = ({ id, name, arguments: args }: ToolCall) => JSON.stringify([id, name, args]);
+// The call without its arguments, which an AI SDK may change when it rebuilds the history, as when it adds the default
+// of a field the model left out.
+const callOf = ({ id, name }: ToolCall) => JSON.stringify([id, name]);
+
+interface Kept {
+  blocks: ReasoningDetail[];
+  call: string;
+}
 
 // The reasoning of the answers one session gave, by the first tool call of each. A provider that sends no call ids, or
 // the same ones again, can give two answers the same first call. Neither then gets reasoning, since the wrong one is
-// worse than none. Writing or reading an answer moves it last, so the chats still going keep theirs while those of
-// older chats leave.
+// worse than none. A call that comes back with other arguments than it was written with is found by its id and name,
+// when no other answer of the session has them. Writing or reading an answer moves it last, so the chats still going
+// keep theirs while those of older chats leave.
 export class SessionReasoning {
-  private readonly kept = new Map<string, ReasoningDetail[]>();
+  private readonly kept = new Map<string, Kept>();
+  private readonly calls = new Map<string, Set<string>>();
 
   write(calls: ToolCall[] | undefined, blocks: ReasoningDetail[]): void {
     if (calls?.length) {
       const key = keyOf(calls[0]);
-      this.keep(key, this.kept.has(key) ? [] : blocks);
+      this.keep(key, { blocks: this.kept.has(key) ? [] : blocks, call: callOf(calls[0]) });
     }
   }
 
   read(calls: ToolCall[]): ReasoningDetail[] | undefined {
-    const key = keyOf(calls[0]);
-    const blocks = this.kept.get(key);
-    if (blocks) {
-      this.keep(key, blocks);
+    const key = this.find(calls[0]);
+    const entry = key === undefined ? undefined : this.kept.get(key);
+    if (key !== undefined && entry) {
+      this.keep(key, entry);
     }
-    return blocks?.length ? blocks : undefined;
+    return entry?.blocks.length ? entry.blocks : undefined;
   }
 
-  private keep(key: string, blocks: ReasoningDetail[]): void {
-    this.kept.delete(key);
-    this.kept.set(key, blocks);
+  // The key of the answer a call comes from: the one written with these arguments, else the only one with its id and
+  // name.
+  private find(call: ToolCall): string | undefined {
+    const key = keyOf(call);
+    if (this.kept.has(key)) {
+      return key;
+    }
+    const same = this.calls.get(callOf(call));
+    return same?.size === 1 ? [...same][0] : undefined;
+  }
+
+  private keep(key: string, entry: Kept): void {
+    this.forget(key);
+    this.kept.set(key, entry);
+    this.calls.set(entry.call, (this.calls.get(entry.call) ?? new Set()).add(key));
     if (this.kept.size > KEPT_ANSWERS) {
-      this.kept.delete(this.kept.keys().next().value!);
+      this.forget(this.kept.keys().next().value!);
+    }
+  }
+
+  private forget(key: string): void {
+    const entry = this.kept.get(key);
+    if (!entry) {
+      return;
+    }
+    this.kept.delete(key);
+    const same = this.calls.get(entry.call);
+    same?.delete(key);
+    if (same?.size === 0) {
+      this.calls.delete(entry.call);
     }
   }
 }

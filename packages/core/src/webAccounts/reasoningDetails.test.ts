@@ -91,6 +91,37 @@ test('each tool call of a conversation goes back with its own reasoning, in a hi
   assert.deepEqual(reasoningSent(sent[2]), [[block('first')], [block('second')]]);
 });
 
+test('a call the site rebuilt with a default argument added, as an AI SDK does, keeps its reasoning', async () => {
+  const block = { type: 'reasoning.text', text: 'first', signature: 'sig first', index: 0 };
+  const { session, sent } = played([[thought(block), called('call_1')], SAID]);
+  const { message } = await session.chat({ messages: [QUESTION] });
+  const withDefault = message.toolCalls?.map((call) => ({ ...call, arguments: { q: 'calm', limit: 5 } }));
+  const rebuilt = { ...message, toolCalls: withDefault };
+  await session.chat({
+    messages: [QUESTION, rebuilt, { role: 'tool', toolCallId: 'call_1', name: 'stock', content: '3' }],
+  });
+  assert.deepEqual(reasoningSent(sent[1]), [[block]]);
+});
+
+test('two conversations that differ only in a call\'s arguments each keep their own reasoning', async () => {
+  const block = (text: string) => ({ type: 'reasoning.text', text, signature: `sig ${text}`, index: 0 });
+  const answer = (id: string, text: string, q: string) => [thought(block(text)), { choices: [{
+    delta: { tool_calls: [{ index: 0, id, function: { name: 'stock', arguments: JSON.stringify({ q }) } }] },
+    finish_reason: 'tool_calls',
+  }] }];
+  const { session, sent } = played([answer('same', 'first', 'a'), answer('same', 'second', 'b'), SAID, SAID]);
+  const histories: ChatMessage[][] = [];
+  for (const q of ['a', 'b']) {
+    const asked: ChatMessage = { role: 'user', content: q };
+    const { message } = await session.chat({ messages: [asked] });
+    histories.push([asked, message, { role: 'tool', toolCallId: 'same', name: 'stock', content: '3' }]);
+  }
+  for (const messages of histories) {
+    await session.chat({ messages });
+  }
+  assert.deepEqual([sent[2], sent[3]].map(reasoningSent), [[[block('first')]], [[block('second')]]]);
+});
+
 test('a call the session has no reasoning for goes back without any', async () => {
   const { session, sent } = played([[called('call_1')], SAID]);
   await runConversation({ session, tools: TOOLS, messages: [
