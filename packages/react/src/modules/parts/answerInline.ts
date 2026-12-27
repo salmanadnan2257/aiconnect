@@ -68,14 +68,16 @@ const linkTail = (destination: string) => String.raw`\]\(\s*${destination}${LINK
 // italic's closing asterisk follows no space, as in CommonMark, and is not the first of bold words' marks. A run
 // of text holds no asterisk, so a line that closes none of its marks is still read once from each. A run of text
 // holds a backslash escape whole, so an escaped asterisk neither opens nor closes bold or italic words.
+// Bold words start and end on a character that is not a space, as in CommonMark, so the masked halves of
+// `from **** 4242 to **** 1111` are not read as bold.
 const PLAIN = String.raw`(?:\\.|[^*\\\n])`;
 const SPACED_ASTERISK = String.raw`(?<=\s)\*(?=\s)`;
 const EM_PAIR = String.raw`\*(?:\\.|[^*\s\\])${PLAIN}*(?<!\s)\*`;
-const STRONG_PAIR = String.raw`\*\*${PLAIN}+\*\*`;
+const STRONG_PAIR = String.raw`\*\*(?!\s)${PLAIN}+(?<!\s)\*\*`;
 const STRONG_WORDS = String.raw`(?!\*\*)${PLAIN}*(?:(?:${EM_PAIR}|${SPACED_ASTERISK})${PLAIN}*)*`;
 const EM_WORDS = String.raw`(?=\\.|[^*\s\\]|${STRONG_PAIR})${PLAIN}*`
   + String.raw`(?:(?:${STRONG_PAIR}|${SPACED_ASTERISK})${PLAIN}*)*(?<!\s)`;
-const STRONG = new RegExp(String.raw`\*\*(${STRONG_WORDS})\*\*`, 'y');
+const STRONG = new RegExp(String.raw`\*\*(?!\s)(${STRONG_WORDS})(?<!\s)\*\*`, 'y');
 const IMAGE_TAIL = new RegExp(linkTail(IMAGE_SOURCE), 'y');
 const LINK_TAIL = new RegExp(linkTail(`(?:${ANGLED_HREF}|${BARE_HREF})`), 'y');
 const ADDRESS = new RegExp(String.raw`\b((?:https?:\/\/|www\.)${BARE_ADDRESS})`, 'iy');

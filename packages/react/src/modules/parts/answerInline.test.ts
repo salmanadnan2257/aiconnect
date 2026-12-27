@@ -507,9 +507,9 @@ const OLD_ADDRESS = String.raw`(?:[^\s()\]>"'\x60*]*(?:\([^\s()\]>"'\x60*]*\)|[^
 // above keep their numbers. A run of text holds an escape whole.
 const OLD_ESCAPE = String.raw`\\([!-/:-@[-\x60{-~])`;
 const OLD_PLAIN = String.raw`(?:\\.|[^*\\\n])`;
-const OLD_STRONG = String.raw`\*\*((?!\*\*)(?:${OLD_PLAIN}|\*(?:\\.|[^*\s\\])${OLD_PLAIN}*(?<!\s)\*`
-  + String.raw`|(?<=\s)\*(?=\s))*)\*\*`;
-const OLD_STRONG_PAIR = String.raw`\*\*${OLD_PLAIN}+\*\*`;
+const OLD_STRONG = String.raw`\*\*(?!\s)((?!\*\*)(?:${OLD_PLAIN}|\*(?:\\.|[^*\s\\])${OLD_PLAIN}*(?<!\s)\*`
+  + String.raw`|(?<=\s)\*(?=\s))*)(?<!\s)\*\*`;
+const OLD_STRONG_PAIR = String.raw`\*\*(?!\s)${OLD_PLAIN}+(?<!\s)\*\*`;
 const OLD_EM = String.raw`\*((?=\\.|[^*\s\\]|${OLD_STRONG_PAIR})(?:${OLD_PLAIN}|${OLD_STRONG_PAIR}|(?<=\s)\*(?=\s))*`
   + String.raw`(?<!\s))\*(?!\*${OLD_PLAIN}+\*\*)`;
 const OLD_INLINE = new RegExp([
