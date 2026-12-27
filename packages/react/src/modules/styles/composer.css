@@ -50,7 +50,7 @@
   box-shadow: none;
   color: var(--aic-ink);
   font-family: inherit;
-  font-size: 16px;
+  font-size: var(--aic-em);
   font-weight: 500;
   line-height: 1.4;
   caret-color: var(--aic-cyan);

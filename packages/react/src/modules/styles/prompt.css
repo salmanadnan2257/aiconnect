@@ -53,7 +53,7 @@
   box-shadow: 0 0 0 1px var(--aic-border), var(--aic-m-raise);
   color: var(--aic-ink);
   font-family: inherit;
-  font-size: 15px;
+  font-size: calc(0.9375 * var(--aic-em));
   font-weight: 600;
   line-height: 1.35;
   text-align: start;

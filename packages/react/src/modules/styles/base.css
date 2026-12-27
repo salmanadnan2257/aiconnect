@@ -3,6 +3,14 @@
    so a site's palette carries into both, and the controls the forms share. Every element a module
    draws sets its own spacing, so the host page's element styles do not reach it. */
 
+/* The visitor's own text size (the browser's default font size), kept as one length the module's text is
+   measured in, so nested text does not compound and a host page's root size does not shrink it. */
+@property --aic-em {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 16px;
+}
+
 @keyframes aic-arc {
   0%,
   100% { stroke: var(--aic-cyan-faint); }
@@ -21,7 +29,8 @@
   --aic-m-ease: cubic-bezier(0.16, 1, 0.3, 1);
   box-sizing: border-box;
   font-family: var(--aic-font);
-  font-size: 16px;
+  font-size: medium;
+  --aic-em: 1em;
   line-height: 1.4;
   letter-spacing: normal;
   text-align: start;
