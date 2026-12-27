@@ -10,7 +10,7 @@ import { refusalCodeOf } from '../failures.ts';
 import { untilStopped } from '../untilStopped.ts';
 import type { ChatRequest, ChatResponse, ProviderSession } from '../types.ts';
 import { WalletRequestError } from '../walletProvider.ts';
-import { AnswerAssembly, requestBody } from './openAiWire.ts';
+import { AnswerAssembly, requestBody, ToolNames } from './openAiWire.ts';
 import type { Chunk } from './openAiWire.ts';
 import { PROVIDER_SILENCE_MS, ProviderSilence } from './providerSilence.ts';
 import { SessionReasoning } from './reasoningDetails.ts';
@@ -264,7 +264,7 @@ async function streamedAnswer(
       throw brokenStream(config, new Error(NO_FINISH_SIGNAL), started);
     }
     start();
-    const whole = answer.response(request.messages);
+    const whole = answer.response(request.messages, ToolNames.of(request));
     reasoning?.write(whole.message.toolCalls, answer.reasoning);
     return whole;
   } catch (failure) {

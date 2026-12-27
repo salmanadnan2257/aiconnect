@@ -21,6 +21,56 @@ import type { ReasoningDetail, SessionReasoning } from './reasoningDetails.ts';
 // The name OpenAI requires on a JSON schema, for a site that gave its schema none.
 const SCHEMA_NAME = 'answer';
 
+// A tool name as providers take it: letters, digits, `_` and `-`, at most 128. MCP lets a tool be called
+// `admin.tools.list`, and Claude, Kimi, Nova and Cohere refuse the request that offers such a name.
+const WIRE_NAME = /^[A-Za-z0-9_-]{1,128}$/;
+
+// The names of a request's tools as the provider is offered them, and back. A name the provider takes is sent as it
+// is; any other has each character it refuses replaced by `_`, and a number added when that reads as another name.
+export class ToolNames {
+  private readonly wire = new Map<string, string>();
+  private readonly real = new Map<string, string>();
+
+  constructor(names: Iterable<string>) {
+    const all = [...new Set(names)];
+    for (const name of all.filter((each) => WIRE_NAME.test(each))) {
+      this.set(name, name);
+    }
+    for (const name of all.filter((each) => !WIRE_NAME.test(each))) {
+      const base = (name.replace(/[^A-Za-z0-9_-]/g, '_') || '_').slice(0, 120);
+      let wire = base;
+      for (let number = 2; this.real.has(wire); number += 1) {
+        wire = `${base}_${number}`;
+      }
+      this.set(name, wire);
+    }
+  }
+
+  static of(request: Pick<ChatRequest, 'messages' | 'tools' | 'options'>): ToolNames {
+    const called = request.messages.flatMap((message) => (message.role === 'assistant' ? message.toolCalls ?? [] : []));
+    const choice = request.options?.toolChoice;
+    return new ToolNames([
+      ...(request.tools ?? []).map((tool) => tool.name), ...called.map((call) => call.name),
+      ...(typeof choice === 'object' ? [choice.name] : []),
+    ]);
+  }
+
+  private set(name: string, wire: string): void {
+    this.wire.set(name, wire);
+    this.real.set(wire, name);
+  }
+
+  // The name the provider is offered for `name`.
+  toWire(name: string): string {
+    return this.wire.get(name) ?? name;
+  }
+
+  // The name of the tool the provider's `wire` stands for.
+  toReal(wire: string): string {
+    return this.real.get(wire) ?? wire;
+  }
+}
+
 const FINISH_REASONS: Record<string, FinishReason> = {
   stop: 'stop',
   length: 'length',
@@ -75,7 +125,7 @@ function wireContent(content: string | ContentPart[]) {
   return typeof content === 'string' ? content : content.map(wirePart);
 }
 
-function wireMessage(message: ChatMessage, reasoning?: SessionReasoning): Record<string, unknown> {
+function wireMessage(message: ChatMessage, names: ToolNames, reasoning?: SessionReasoning): Record<string, unknown> {
   if (message.role === 'tool') {
     const content = typeof message.content === 'string' ? message.content : toolResultText(message.content);
     return { role: 'tool', tool_call_id: message.toolCallId, content };
@@ -87,7 +137,7 @@ function wireMessage(message: ChatMessage, reasoning?: SessionReasoning): Record
       tool_calls: message.toolCalls.map((call) => ({
         id: call.id,
         type: 'function',
-        function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+        function: { name: names.toWire(call.name), arguments: JSON.stringify(call.arguments) },
       })),
       reasoning_details: reasoning?.read(message.toolCalls),
     };
@@ -96,22 +146,27 @@ function wireMessage(message: ChatMessage, reasoning?: SessionReasoning): Record
 }
 
 // The images of a run of tool results, as the user message that follows it, or null for a run without images.
-function toolImagesMessage(results: ToolMessage[]): Record<string, unknown> | null {
+function toolImagesMessage(results: ToolMessage[], names: ToolNames): Record<string, unknown> | null {
   const parts = results.flatMap(({ name, toolCallId, content }) => {
     const images = typeof content === 'string' ? [] : content.filter((part) => part.type === 'image');
     return images.length
-      ? [{ type: 'text', text: `The images the tool ${name} returned (${toolCallId}):` }, ...images.map(wirePart)]
+      ? [
+        { type: 'text', text: `The images the tool ${names.toWire(name)} returned (${toolCallId}):` },
+        ...images.map(wirePart),
+      ]
       : [];
   });
   return parts.length ? { role: 'user', content: parts } : null;
 }
 
 // The messages as the body writes them, each run of tool messages followed by the images of its results.
-function wireMessages(messages: ChatMessage[], reasoning?: SessionReasoning): Record<string, unknown>[] {
+function wireMessages(
+  messages: ChatMessage[], names: ToolNames, reasoning?: SessionReasoning,
+): Record<string, unknown>[] {
   const written: Record<string, unknown>[] = [];
   let run: ToolMessage[] = [];
   const endRun = () => {
-    const images = toolImagesMessage(run);
+    const images = toolImagesMessage(run, names);
     if (images) {
       written.push(images);
     }
@@ -123,19 +178,19 @@ function wireMessages(messages: ChatMessage[], reasoning?: SessionReasoning): Re
     } else {
       endRun();
     }
-    written.push(wireMessage(message, reasoning));
+    written.push(wireMessage(message, names, reasoning));
   }
   endRun();
   return written;
 }
 
-function wireTool(tool: ToolDefinition): Record<string, unknown> {
+function wireTool(tool: ToolDefinition, names: ToolNames): Record<string, unknown> {
   const { name, description, inputSchema } = tool;
-  return { type: 'function', function: { name, description, parameters: inputSchema } };
+  return { type: 'function', function: { name: names.toWire(name), description, parameters: inputSchema } };
 }
 
-function wireToolChoice(choice?: ToolChoice) {
-  return typeof choice === 'object' ? { type: 'function', function: { name: choice.name } } : choice;
+function wireToolChoice(names: ToolNames, choice?: ToolChoice) {
+  return typeof choice === 'object' ? { type: 'function', function: { name: names.toWire(choice.name) } } : choice;
 }
 
 function wireResponseFormat(format?: ResponseFormat) {
@@ -154,13 +209,14 @@ export function requestBody(
   model: string, request: ChatRequest, reasoning?: SessionReasoning,
 ): Record<string, unknown> {
   const options = request.options ?? {};
+  const names = ToolNames.of(request);
   return {
     model,
     stream: true,
     stream_options: { include_usage: true },
-    messages: wireMessages(request.messages, reasoning),
-    tools: request.tools?.length ? request.tools.map(wireTool) : undefined,
-    tool_choice: wireToolChoice(options.toolChoice),
+    messages: wireMessages(request.messages, names, reasoning),
+    tools: request.tools?.length ? request.tools.map((tool) => wireTool(tool, names)) : undefined,
+    tool_choice: wireToolChoice(names, options.toolChoice),
     // Sent only with tools, since a provider refuses it without them.
     parallel_tool_calls: request.tools?.length ? options.parallelToolCalls : undefined,
     response_format: wireResponseFormat(options.responseFormat),
@@ -240,10 +296,11 @@ export class AnswerAssembly {
   // `content_filter`, and a call cut before its arguments would read as a call with none. Throws for a tool call whose
   // arguments the shared parser refuses. `earlier` holds the messages the request carried, whose call ids the answer's
   // calls avoid.
-  response(earlier: readonly ChatMessage[] = []): ChatResponse {
+  response(earlier: readonly ChatMessage[] = [], names = new ToolNames([])): ChatResponse {
     const partials = CUT_REASONS.has(this.reason ?? '') ? [] : this.partials;
     const toolCalls: ToolCall[] = partials.map((partial, index) => ({
-      id: partial.id || `call_${index}`, name: partial.name, arguments: parseToolArguments(partial.arguments),
+      id: partial.id || `call_${index}`, name: names.toReal(partial.name),
+      arguments: parseToolArguments(partial.arguments),
     }));
     const finishReason = toolCalls.length ? 'toolCalls' : FINISH_REASONS[this.reason ?? ''] ?? 'stop';
     return {
