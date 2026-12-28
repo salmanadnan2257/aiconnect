@@ -10,6 +10,11 @@ function isNothing(value) {
   }
   if (value !== null && typeof value === 'object') {
     const keys = Object.keys(value);
+    // Python SDK 2.4 and later also send the list as a text block, so a typed empty list arrives as
+    // `{"content": [[]], "structuredContent": {"result": []}}`.
+    if (keys.length === 2 && Array.isArray(value.content) && 'structuredContent' in value) {
+      return value.content.every(isNothing) && isNothing(value.structuredContent);
+    }
     return keys.length === 0 || (keys.length === 1 && keys[0] === 'result' && isNothing(value.result));
   }
   return false;
