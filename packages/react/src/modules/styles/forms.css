@@ -208,7 +208,7 @@
 }
 
 .aic-page .aic-answer {
-  font-size: 17px;
+  font-size: calc(1.0625 * var(--aic-em));
   line-height: 1.6;
 }
 
@@ -224,7 +224,7 @@
 }
 
 .aic-page .aic-field-input {
-  font-size: 17px;
+  font-size: calc(1.0625 * var(--aic-em));
 }
 
 /* The breakpoint is COVERS_SCREEN of mediaQuery.ts, under which the page behind is held. */

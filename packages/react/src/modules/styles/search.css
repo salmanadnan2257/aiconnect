@@ -56,7 +56,7 @@
   box-shadow: none;
   color: var(--aic-ink);
   font-family: inherit;
-  font-size: 17px;
+  font-size: calc(1.0625 * var(--aic-em));
   font-weight: 500;
   line-height: 1.3;
   caret-color: var(--aic-cyan);
@@ -120,7 +120,7 @@
   background: var(--aic-m-fill);
   box-shadow: none;
   color: var(--aic-m-ink-2);
-  font-size: 14px;
+  font-size: calc(0.875 * var(--aic-em));
 }
 
 .aic-search .aic-suggestion:hover {
